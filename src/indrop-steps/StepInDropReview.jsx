@@ -1,3 +1,5 @@
+import { formatDropMonths } from '../lib/indropEngine.js';
+
 const fmt$ = (v) => (v === '' || v == null ? '—' : '$' + Number(v).toLocaleString('en-US'));
 
 export default function StepInDropReview({ form }) {
@@ -10,7 +12,7 @@ export default function StepInDropReview({ form }) {
     ['Years 6+ range', `${form.lateRateLow || '—'}% / ${form.lateRateMid || '—'}% / ${form.lateRateHigh || '—'}% simple`],
     ['Exit', `Year ${form.exitYear || '—'}`],
     ['Self-directed option', converting
-      ? `Convert ${form.convertPct || '—'}% at year ${form.convertAtYear || '—'} · ${form.equityPct || '—'}% stocks / ${form.equityPct ? 100 - Number(form.equityPct) : '—'}% bonds`
+      ? `Convert ${form.convertPct || '—'}% at ${formatDropMonths(Number(form.convertAtYear) * 12 + Number(form.convertAtMonth || 0))} · ${form.equityPct || '—'}% stocks / ${form.equityPct ? 100 - Number(form.equityPct) : '—'}% bonds`
       : 'Not converting'],
   ];
 

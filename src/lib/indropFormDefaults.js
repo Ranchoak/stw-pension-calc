@@ -25,7 +25,8 @@ export const INITIAL_FORM = {
   // Self-directed conversion
   selfDirected: 'no', // 'yes' | 'no'
   exitYear: '8',
-  convertAtYear: '',
+  convertAtYear: '', // completed DROP years when they switch
+  convertAtMonth: '', // extra months past that, 0-11; blank counts as 0
   convertPct: '100',
   equityPct: '70', // % stocks; the rest is modeled as bonds
 };

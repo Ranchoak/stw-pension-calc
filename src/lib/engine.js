@@ -94,14 +94,24 @@ export function simulateDeferredComp({
   startBalance,
   annualContribution,
   years,
+  // Optional leading partial year (0 to 1), run before the whole years: the
+  // return compounds for that fraction, volatility scales with the square
+  // root of time, and only that fraction of the contribution goes in.
+  partialYear = 0,
   mean,
   stdDev,
   numPaths,
   rng = Math.random,
 }) {
+  const partialMean = Math.pow(1 + mean, partialYear) - 1;
+  const partialStdDev = stdDev * Math.sqrt(partialYear);
   const finals = new Float64Array(numPaths);
   for (let p = 0; p < numPaths; p++) {
     let bal = startBalance;
+    if (partialYear > 0) {
+      const r = stdDev > 0 ? partialMean + partialStdDev * gaussian(rng) : partialMean;
+      bal = Math.max(0, bal * (1 + r) + annualContribution * partialYear);
+    }
     for (let y = 0; y < years; y++) {
       const r = stdDev > 0 ? mean + stdDev * gaussian(rng) : mean;
       bal = bal * (1 + r) + annualContribution;

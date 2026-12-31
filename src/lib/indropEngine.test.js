@@ -407,6 +407,7 @@ const GOOD_FORM = {
   selfDirected: 'no',
   exitYear: '8',
   convertAtYear: '',
+  convertAtMonth: '',
   convertPct: '100',
   equityPct: '70',
 };
@@ -561,5 +562,57 @@ describe('assumptions wiring', () => {
     // And the defaults are what the plan terms step displays.
     expect(ASSUMPTIONS.inDropYear1to5Rate).toBe(0.06);
     expect(ASSUMPTIONS.inDropYear6to8Range).toEqual({ low: 0.03, mid: 0.045, high: 0.06 });
+  });
+});
+
+describe('switching to self-directed partway through a DROP year', () => {
+  // Zero volatility, so the Monte Carlo is plain arithmetic.
+  const flat = { equityReturn: { mean: 0.10, stdDev: 0 }, bondReturn: { mean: 0.10, stdDev: 0 } };
+  const conv = { selfDirected: 'yes', exitYear: '10', convertAtYear: '6', convertAtMonth: '6', convertPct: '100', equityPct: '70' };
+  const entry = { dropEntryDate: '2020-07-01', monthlyPensionAmount: '7500' };
+
+  it('6 years 6 months matches the hand-computed balance and growth', () => {
+    const r = calculateInDrop({ ...GOOD_FORM, ...entry, ...conv }, { asOfDate: '2026-10-01', ...flat });
+    // Plan track: 78 deposits, simple interest at 6% through month 60, 4.5% after.
+    let start = 78 * 7500;
+    for (let m = 1; m <= 78; m++) start += 7500 * (m - 1) * (m <= 60 ? 0.06 : 0.045) / 12;
+    expect(r.projection.balanceAtConversion).toBeCloseTo(start, 4);
+    // Self-directed: half a year, then three whole years.
+    let bal = start * Math.sqrt(1.1) + 45000;
+    for (let y = 0; y < 3; y++) bal = bal * 1.1 + 90000;
+    expect(r.projection.mid).toBeCloseTo(bal, 4);
+    expect(r.inputs.convertAtMonths).toBe(78);
+  });
+
+  it('the month they are in now means switching today', () => {
+    // 6 years, 6 months and some days in: month 78 has already started.
+    const r = calculateInDrop({ ...GOOD_FORM, ...entry, ...conv }, { asOfDate: '2027-01-15' });
+    expect(r.inputs.convertAtYear).toBeCloseTo(r.elapsed.fractionalYears, 10);
+    expect(() => calculateInDrop({ ...GOOD_FORM, ...entry, ...conv, convertAtMonth: '5' }, { asOfDate: '2027-01-15' }))
+      .toThrow(/between where you are now \(6 years, 6 months\)/);
+  });
+
+  it('lands between switching at year 6 and switching at year 7', () => {
+    const at = (y, m) => calculateInDrop(
+      { ...GOOD_FORM, ...entry, ...conv, convertAtYear: y, convertAtMonth: m }, { asOfDate: '2026-07-01', ...flat },
+    ).projection.mid;
+    expect(at('6', '6')).toBeLessThan(at('6', ''));
+    expect(at('6', '6')).toBeGreaterThan(at('7', '0'));
+  });
+
+  it('rejects bad months and a switch past year 8', () => {
+    const run = (p) => calculateInDrop({ ...GOOD_FORM, ...entry, ...conv, ...p }, { asOfDate: '2026-10-01' });
+    expect(() => run({ convertAtMonth: '12' })).toThrow(/0 to 11/);
+    expect(() => run({ convertAtYear: '6.5' })).toThrow(/whole number/);
+    expect(() => run({ convertAtYear: '8', convertAtMonth: '1' })).toThrow(/end of year 8/);
+  });
+
+  it('a partial year has square-root-of-time volatility', () => {
+    const go = (yearsRemaining) => simulateSelfDirected(
+      { startingBalance: 100000, yearsRemaining, equityWeight: 1, numPaths: 20000, rng: mulberry32(3) },
+      { equityReturn: { mean: 0, stdDev: 0.16 } },
+    );
+    const spread = (r) => r.p90 - r.p10;
+    expect(spread(go(0.25)) / spread(go(1))).toBeCloseTo(0.5, 1);
   });
 });

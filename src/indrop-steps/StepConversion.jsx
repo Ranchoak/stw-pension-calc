@@ -1,5 +1,5 @@
 import { Field, NumberInput, Choice } from '../components/Field.jsx';
-import { elapsedDropTime } from '../lib/indropEngine.js';
+import { elapsedDropTime, formatDropMonths } from '../lib/indropEngine.js';
 
 export default function StepConversion({ form, set }) {
   const converting = form.selfDirected === 'yes';
@@ -7,7 +7,7 @@ export default function StepConversion({ form, set }) {
   try {
     if (form.dropEntryDate) elapsedYears = elapsedDropTime(form.dropEntryDate).fractionalYears;
   } catch { /* future entry date — step 1 already flags it */ }
-  const minConvert = elapsedYears == null ? 1 : Math.max(1, Math.ceil(elapsedYears));
+  const nowMonths = elapsedYears == null ? null : Math.floor(elapsedYears * 12 + 1e-9);
 
   return (
     <>
@@ -35,17 +35,20 @@ export default function StepConversion({ form, set }) {
         >
           <NumberInput value={form.exitYear} onChange={(v) => set('exitYear', v)} min="2" max={converting ? '10' : '8'} step="1" />
         </Field>
-        {converting && (
-          <Field
-            label="Convert at year"
-            hint={`Whole DROP year when the conversion happens — now${elapsedYears != null ? ` (year ${minConvert})` : ''} or any later point before you exit.`}
-          >
-            <NumberInput value={form.convertAtYear} onChange={(v) => set('convertAtYear', v)} min={String(minConvert)} max="8" step="1" placeholder={String(minConvert)} />
-          </Field>
-        )}
       </div>
       {converting && (
         <div className="grid">
+          <Field
+            label="Years in DROP when you switch"
+            hint={nowMonths != null
+              ? `You're at ${formatDropMonths(nowMonths)} now. Enter that to switch today, or any later point before you exit.`
+              : 'Completed years since your entry date.'}
+          >
+            <NumberInput value={form.convertAtYear} onChange={(v) => set('convertAtYear', v)} min="0" max="8" step="1" placeholder={nowMonths != null ? String(Math.floor(nowMonths / 12)) : ''} />
+          </Field>
+          <Field label="Plus extra months" hint="0 to 11. Leave it blank if you're switching right at the year mark.">
+            <NumberInput value={form.convertAtMonth} onChange={(v) => set('convertAtMonth', v)} min="0" max="11" step="1" placeholder={nowMonths != null ? String(nowMonths % 12) : '0'} />
+          </Field>
           <Field label="How much to self-direct" suffix="%" hint="% of your balance at that point that moves to the self-directed account. From then on, new pension deposits go there too — only what you leave behind stays on plan rates.">
             <NumberInput value={form.convertPct} onChange={(v) => set('convertPct', v)} min="0" max="100" step="5" />
           </Field>

@@ -3,6 +3,7 @@
 // honest, three scenarios, market money never shown as one precise number.
 
 import { ASSUMPTIONS } from '../lib/assumptions.js';
+import { formatDropMonths } from '../lib/indropEngine.js';
 
 const usd = (v) => '$' + Math.round(v).toLocaleString('en-US');
 const pctStr = (v) => (v * 100).toFixed(2).replace(/\.?0+$/, '');
@@ -40,7 +41,7 @@ export default function InDropResults({ result, onEdit }) {
       <h2>Your DROP balance at exit (year {inputs.exitYear})</h2>
       <p className="step-intro">
         {converting
-          ? `Plan interest to year ${inputs.convertAtYear}, then ${inputs.convertPct}% of the balance self-directed at ${inputs.equityPct}% stocks. `
+          ? `Plan interest until you switch at ${formatDropMonths(inputs.convertAtMonths)}, then ${inputs.convertPct}% of the balance self-directed at ${inputs.equityPct}% stocks. `
           : 'Your frozen pension deposits plus the plan’s simple interest. '}
         {hasSpread ? 'Three scenarios, because nobody can promise the in-between years.' : 'Every year to your exit is plan-fixed, so this one is arithmetic, not a forecast.'}
       </p>
@@ -117,7 +118,7 @@ export default function InDropResults({ result, onEdit }) {
               <div className="detail-big">{usd(p.selfDirectedRange.mid)}<span> median</span></div>
               <p>
                 {inputs.convertPct}% of the {usd(p.balanceAtConversion)} balance at
-                year {inputs.convertAtYear}, invested {inputs.equityPct}% stocks /
+                {' '}{formatDropMonths(inputs.convertAtMonths)}, invested {inputs.equityPct}% stocks /
                 {' '}{100 - inputs.equityPct}% bonds — plus every pension deposit from
                 that point on, since converting redirects them here too. 10th–90th
                 percentile: {usd(p.selfDirectedRange.low)} – {usd(p.selfDirectedRange.high)},

@@ -192,15 +192,29 @@ export function simulateSelfDirected(
   overrides = {},
 ) {
   const { mean, stdDev } = portfolioAssumptions(equityWeight, overrides);
+  // A mid-year conversion leaves a partial DROP year to run first.
+  const wholeYears = Math.floor(yearsRemaining + EPS);
+  const leftover = yearsRemaining - wholeYears;
   return simulateDeferredComp({
     startBalance: startingBalance,
     annualContribution,
-    years: yearsRemaining,
+    years: wholeYears,
+    partialYear: leftover > EPS ? leftover : 0,
     mean,
     stdDev,
     numPaths,
     rng,
   });
+}
+
+// "6 years, 6 months" from a whole number of months.
+export function formatDropMonths(totalMonths) {
+  const y = Math.floor(totalMonths / 12);
+  const m = totalMonths % 12;
+  const years = `${y} year${y === 1 ? '' : 's'}`;
+  const months = `${m} month${m === 1 ? '' : 's'}`;
+  if (m === 0) return years;
+  return y === 0 ? months : `${years}, ${months}`;
 }
 
 // The full picture: baseline simple-interest accrual up to convertAtYear,
@@ -253,8 +267,9 @@ export function projectWithConversion(
   check(monthlyPension > 0, 'Monthly pension must be above zero.');
   check(equityWeight >= 0 && equityWeight <= 1,
     'Equity weight must be between 0 and 1 — e.g. 0.7 for a 70/30 stock/bond mix.');
-  check(Number.isInteger(convertAtYear) && convertAtYear >= 1 && convertAtYear <= 8,
-    'Conversion happens at a whole DROP year between 1 and 8 — it must be elected inside the 8-year DROP window.');
+  // Fractional years are fine: a member can convert partway through a year.
+  check(Number.isFinite(convertAtYear) && convertAtYear >= 0 && convertAtYear <= 8,
+    'The switch to self-directed has to happen inside the 8-year DROP window.');
   const elapsed = elapsedDropTime(entryDate, asOfDate);
   check(convertAtYear >= elapsed.fractionalYears - EPS,
     "That conversion year is already behind you — you can't convert in the past.");
@@ -419,15 +434,29 @@ export function parseInDropForm(form, asOfDate = new Date()) {
     `You're already about ${elapsed.years} year${elapsed.years === 1 ? '' : 's'} into DROP — an exit at year ${exitYear} is behind you. Set it to year ${Math.floor(elapsed.fractionalYears) + 1} or later.`);
 
   const converting = form.selfDirected === 'yes';
-  let convertAtYear = null, convertPct = null, equityPct = null;
+  let convertAtYear = null, convertAtMonths = null, convertPct = null, equityPct = null;
   if (converting) {
-    convertAtYear = need(num(form.convertAtYear), 'conversion year');
+    // Entered as completed years plus extra months; blank months means 0.
+    const convertYears = need(num(form.convertAtYear), 'years in DROP when you switch');
+    const convertExtraMonths = need(num(form.convertAtMonth) ?? 0, 'months in DROP when you switch');
+    check(Number.isInteger(convertYears) && convertYears >= 0,
+      'Enter the years in DROP as a whole number and put the extra months in the months box.');
+    check(Number.isInteger(convertExtraMonths) && convertExtraMonths >= 0 && convertExtraMonths <= 11,
+      'Extra months should be a whole number from 0 to 11.');
+    convertAtMonths = convertYears * 12 + convertExtraMonths;
+    // Picking the month you're in now means "switch today", even though part
+    // of that month has already gone by.
+    const elapsedMonths = Math.floor(elapsed.fractionalYears * 12 + EPS);
+    convertAtYear = convertAtMonths === elapsedMonths
+      ? Math.max(convertAtMonths / 12, elapsed.fractionalYears)
+      : convertAtMonths / 12;
     convertPct = need(num(form.convertPct), 'conversion percentage');
     equityPct = need(num(form.equityPct), 'stock allocation');
     check(convertPct >= 0 && convertPct <= 100, 'Conversion percentage must be between 0 and 100.');
     check(equityPct >= 0 && equityPct <= 100, 'Stock allocation must be between 0 and 100 percent.');
-    check(convertAtYear >= elapsed.fractionalYears && convertAtYear <= exitYear,
-      `The conversion year must fall between where you are now (year ${Math.max(1, Math.ceil(elapsed.fractionalYears))}) and your exit year (${exitYear}).`);
+    check(convertAtYear >= elapsed.fractionalYears - EPS && convertAtYear <= exitYear,
+      `The switch must fall between where you are now (${formatDropMonths(elapsedMonths)}) and your exit at year ${exitYear}.`);
+    check(convertAtMonths <= 96, 'The switch to self-directed has to happen by the end of year 8.');
     if (equityPct === 100) {
       warnings.push('100% stocks means no bond cushion at all — not wrong, but aggressive for money on a fixed clock. Make sure that matches your risk appetite.');
     }
@@ -440,7 +469,7 @@ export function parseInDropForm(form, asOfDate = new Date()) {
 
   return {
     entryDate: form.dropEntryDate, elapsed, monthlyPension, knownCurrentBalance,
-    rates, exitYear, converting, convertAtYear, convertPct, equityPct,
+    rates, exitYear, converting, convertAtYear, convertAtMonths, convertPct, equityPct,
     warnings,
   };
 }
